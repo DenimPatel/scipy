@@ -1571,6 +1571,27 @@ class TestRotate:
         b = ndimage.rotate(ndimage.rotate(a, 180), -180)
         xp_assert_equal(a, b)
 
+    @pytest.mark.parametrize('order', [0, 1, 3])
+    @pytest.mark.parametrize('mode', ['constant', 'nearest', 'reflect',
+                                      'mirror', 'wrap', 'grid-wrap'])
+    def test_rotate_2d_affine_matches_generic(self, order, mode, xp):
+        # gh-19369: the specialised 2-D affine kernel must reproduce
+        # the generic NI_GeometricTransform loop bit for bit.  A
+        # Fortran-ordered copy is not C-contiguous, so it takes the
+        # generic loop; the C-contiguous original takes the fast
+        # path.  Exact equality (not allclose) is the point: the
+        # kernel preserves the generic accumulation order, including
+        # at exact-.5 values where 1 ulp flips integer rounding.
+        rng = np.random.default_rng(42)
+        data = rng.integers(0, 256, (37, 53)).astype(np.uint8)
+        data_xp = xp.asarray(data)
+        generic = ndimage.rotate(xp.asarray(np.asfortranarray(data)),
+                                 10, order=order, mode=mode,
+                                 reshape=False, prefilter=False)
+        fast = ndimage.rotate(data_xp, 10, order=order, mode=mode,
+                              reshape=False, prefilter=False)
+        xp_assert_equal(fast, generic)
+
     @xfail_xp_backends("cupy", reason="does not handle non-finite angles correctly")
     @pytest.mark.parametrize('angle', [np.nan, np.inf, -np.inf])
     @pytest.mark.parametrize('reshape', [True, False])
